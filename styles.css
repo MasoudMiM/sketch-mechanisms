@@ -1,0 +1,23 @@
+.sketch-mech-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+.sketch-mech-container svg {
+  max-width: min(var(--smech-width, 440px), 100%);
+  height: auto;
+  cursor: pointer;
+}
+.sketch-mech-error {
+  color: var(--text-error);
+  font-family: var(--font-monospace);
+  white-space: pre-wrap;
+  padding: 8px 12px;
+  border-left: 3px solid var(--text-error);
+}
+.sketch-mech-caption {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
