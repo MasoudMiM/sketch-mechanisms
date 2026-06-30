@@ -3,6 +3,7 @@
 // rough.js's roughness/randomness/fill parameters are tuned for pixel-scale
 // coordinates, not the small data-unit coordinates the mechanisms use.
 import rough from "roughjs";
+import { Options } from "roughjs/bin/core";
 import { Vec } from "./geometry";
 import { DrawCmd, Color } from "./commands";
 import { Mechanism } from "./mechanisms";
@@ -26,13 +27,13 @@ interface Palette {
 }
 
 function isDark(): boolean {
-  return document.body.classList.contains("theme-dark");
+  return activeDocument.body.classList.contains("theme-dark");
 }
 
 // Read theme variables from document.body (reliably themed) with theme-aware
 // fallbacks, and pick accent colors that stay legible on each background.
 function palette(dark: boolean): Palette {
-  const cs = getComputedStyle(document.body);
+  const cs = activeWindow.getComputedStyle(activeDocument.body);
   const v = (name: string, fb: string) => (cs.getPropertyValue(name).trim() || fb);
   return {
     ink: v("--text-normal", dark ? "#dcddde" : "#1e1e1e"),
@@ -106,7 +107,7 @@ export class Renderer {
   private seed(idx: number, frame: number): number {
     return 1000 + idx * 7 + Math.floor(frame * this.opts.shimmer);
   }
-  private base(idx: number, frame: number, color: Color, lw: number) {
+  private base(idx: number, frame: number, color: Color, lw: number): Options {
     return {
       stroke: this.strokeOf(color), strokeWidth: lw * (this.opts.strokeWidth / 4) * 1.15,
       roughness: this.opts.roughness, bowing: 1, seed: this.seed(idx, frame),
@@ -115,7 +116,7 @@ export class Renderer {
 
   private svgLine(p: Vec, q: Vec, stroke: string, dash = false) {
     const a = this.P(p), b = this.P(q);
-    const el = document.createElementNS(SVGNS, "line");
+    const el = activeDocument.createElementNS(SVGNS, "line");
     el.setAttribute("x1", `${a[0]}`); el.setAttribute("y1", `${a[1]}`);
     el.setAttribute("x2", `${b[0]}`); el.setAttribute("y2", `${b[1]}`);
     el.setAttribute("stroke", stroke); el.setAttribute("stroke-width", `${this.amp * 0.5}`);
@@ -124,7 +125,7 @@ export class Renderer {
     this.svg.appendChild(el);
   }
   private polyline(pts: Vec[], stroke: string, width: number, opacity = 1) {
-    const el = document.createElementNS(SVGNS, "polyline");
+    const el = activeDocument.createElementNS(SVGNS, "polyline");
     el.setAttribute("points", pts.map((p) => { const f = this.P(p); return `${f[0]},${f[1]}`; }).join(" "));
     el.setAttribute("fill", "none"); el.setAttribute("stroke", stroke);
     el.setAttribute("stroke-width", `${width}`); el.setAttribute("stroke-linecap", "round");
@@ -140,26 +141,26 @@ export class Renderer {
         break;
       }
       case "circle": {
-        const a = this.P(c.c); const opt: any = this.base(idx, frame, c.color, c.lw);
+        const a = this.P(c.c); const opt: Options = this.base(idx, frame, c.color, c.lw);
         if (c.fill) { opt.fill = this.fillOf(c.fill); opt.fillStyle = "solid"; }
         this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * c.r * this.S, opt));
         break;
       }
       case "path": {
         const pts = c.points.map((p) => this.P(p)) as [number, number][];
-        const opt: any = this.base(idx, frame, c.color, c.lw);
+        const opt: Options = this.base(idx, frame, c.color, c.lw);
         if (c.fill) { opt.fill = this.fillOf(c.fill); opt.fillStyle = "solid"; }
         this.svg.appendChild(c.closed ? this.rc.polygon(pts, opt) : this.rc.linearPath(pts, opt));
         break;
       }
       case "pin": {
-        const a = this.P(c.p); const opt: any = this.base(idx, frame, c.color, 2.4);
+        const a = this.P(c.p); const opt: Options = this.base(idx, frame, c.color, 2.4);
         opt.fill = this.pal.paper; opt.fillStyle = "solid";
         this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
         break;
       }
       case "ground": {
-        const a = this.P(c.p); const opt: any = this.base(idx, frame, c.color, 2.4);
+        const a = this.P(c.p); const opt: Options = this.base(idx, frame, c.color, 2.4);
         opt.fill = this.pal.paper; opt.fillStyle = "solid";
         this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
         const s = this.groundS, baseY = a[1] + s * 1.5;
@@ -167,7 +168,7 @@ export class Renderer {
         this.svg.appendChild(this.rc.polygon(tri, this.base(idx, frame, c.color, 2)));
         for (let i = 0; i < 5; i++) {
           const x = a[0] - s + i * (2 * s / 4);
-          const el = document.createElementNS(SVGNS, "line");
+          const el = activeDocument.createElementNS(SVGNS, "line");
           el.setAttribute("x1", `${x}`); el.setAttribute("y1", `${baseY}`);
           el.setAttribute("x2", `${x - s * 0.55}`); el.setAttribute("y2", `${baseY + s * 0.7}`);
           el.setAttribute("stroke", this.strokeOf(c.color)); el.setAttribute("stroke-width", `${this.amp * 0.45}`);
@@ -188,7 +189,7 @@ export class Renderer {
           pts.push([p[0] + f * L * tx[0] + side * nx[0], p[1] + f * L * tx[1] + side * nx[1]]);
         }
         pts.push(q);
-        const el = document.createElementNS(SVGNS, "polyline");
+        const el = activeDocument.createElementNS(SVGNS, "polyline");
         el.setAttribute("points", pts.map((pp) => `${pp[0]},${pp[1]}`).join(" "));
         el.setAttribute("fill", "none"); el.setAttribute("stroke", this.strokeOf(c.color));
         el.setAttribute("stroke-width", `${2.6 * (this.opts.strokeWidth / 4) * 1.15}`);
@@ -198,7 +199,7 @@ export class Renderer {
       }
       case "block": {
         const sc = this.P(c.center); const w = c.w * this.S, h = c.h * this.S;
-        const opt: any = this.base(idx, frame, c.color, 3);
+        const opt: Options = this.base(idx, frame, c.color, 3);
         opt.fill = c.fill ? this.fillOf(c.fill) : this.pal.paper; opt.fillStyle = "solid";
         this.svg.appendChild(this.rc.rectangle(sc[0] - w / 2, sc[1] - h / 2, w, h, opt));
         break;

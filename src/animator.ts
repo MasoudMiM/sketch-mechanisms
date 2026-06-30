@@ -29,7 +29,7 @@ export class MechanismRenderChild extends MarkdownRenderChild {
     if (this.opts.size && Number.isFinite(this.opts.size)) {
       wrap.style.setProperty("--smech-width", `${this.opts.size}px`);
     }
-    this.svg = document.createElementNS(SVGNS, "svg") as SVGSVGElement;
+    this.svg = activeDocument.createElementNS(SVGNS, "svg");
     this.svg.setAttribute("width", "100%");
     wrap.appendChild(this.svg);
     if (this.opts.caption) wrap.createDiv({ cls: "sketch-mech-caption", text: this.opts.caption });
@@ -39,7 +39,7 @@ export class MechanismRenderChild extends MarkdownRenderChild {
     this.svg.setAttribute("height", `${Math.round(440 * vb.h / vb.w)}`);
     this.svg.setAttribute("role", "img");
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = activeWindow.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.svg.addEventListener("click", () => this.toggle());
     if (this.opts.autoplay && !reduced) this.play();
     else { this.paused = true; this.renderer.drawFrame(0, 0); }
@@ -48,14 +48,14 @@ export class MechanismRenderChild extends MarkdownRenderChild {
   private play(): void {
     this.paused = false;
     this.startTime = performance.now() - this.pausedAt;
-    this.raf = requestAnimationFrame(this.tick);
+    this.raf = window.requestAnimationFrame(this.tick);
   }
 
   private toggle(): void {
     if (this.paused) { this.play(); return; }
     this.paused = true;
     this.pausedAt = performance.now() - this.startTime;
-    cancelAnimationFrame(this.raf);
+    window.cancelAnimationFrame(this.raf);
   }
 
   private tick = (now: number): void => {
@@ -66,10 +66,10 @@ export class MechanismRenderChild extends MarkdownRenderChild {
       this.renderer.drawFrame(phase, this.frame++);
       this.lastDraw = now;
     }
-    this.raf = requestAnimationFrame(this.tick);
+    this.raf = window.requestAnimationFrame(this.tick);
   };
 
   onunload(): void {
-    cancelAnimationFrame(this.raf);
+    window.cancelAnimationFrame(this.raf);
   }
 }

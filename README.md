@@ -1,14 +1,22 @@
 # Sketch Mechanisms
 
 Live, hand-drawn animations of common 2D mechanisms — four-bar linkages,
-slider-cranks, gear pairs, cams, pendulums, and spring-mass systems — rendered
-right inside your notes from a simple code block. Strokes are drawn with
-[rough.js](https://roughjs.com) (the same engine Excalidraw uses), so the look
-is sketchy and whiteboard-like, and colours follow your Obsidian theme.
+slider-cranks, gear pairs, cams, pendulums, and spring-mass systems — rendered right inside your notes from a simple code block. Strokes are drawn with [rough.js](https://roughjs.com) (the same engine Excalidraw uses), so the look is sketchy and whiteboard-like, and colours follow your Obsidian theme.
 
 Nothing is baked to a file: the animation is a live SVG that plays in reading
 view and Live Preview, works on mobile, and respects your reduced-motion
 setting.
+
+## Examples
+
+| | |
+|:---:|:---:|
+| **Four-bar linkage** | **Slider-crank** |
+| ![four-bar linkage](assets/fourbar.gif) | ![slider-crank](assets/slidercrank.gif) |
+| **Gear pair** | **Cam + follower** |
+| ![gear pair](assets/gears.gif) | ![cam and follower](assets/cam.gif) |
+| **Pendulum** | **Spring-mass** |
+| ![pendulum](assets/pendulum.gif) | ![spring-mass](assets/spring.gif) |
 
 ## Usage
 
@@ -117,6 +125,15 @@ Mechanisms**.
 npm install
 npm run build      # type-checks, then bundles to main.js
 npm run dev        # watch mode
+```
+
+## Tests
+
+The kinematics are cross-checked numerically against a reference
+implementation, and the renderer is exercised under jsdom:
+
+```bash
+npx esbuild test/check.ts --bundle --platform=node --format=cjs --outfile=test/check.cjs && node test/check.cjs
 ```
 
 

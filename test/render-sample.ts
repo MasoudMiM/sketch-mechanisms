@@ -7,6 +7,8 @@ const dom = new JSDOM("<!DOCTYPE html><body></body>");
 (global as any).document = dom.window.document;
 (global as any).window = dom.window;
 (global as any).getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+(global as any).activeDocument = dom.window.document;
+(global as any).activeWindow = dom.window;
 
 // import AFTER globals exist
 import { REGISTRY } from "../src/mechanisms";

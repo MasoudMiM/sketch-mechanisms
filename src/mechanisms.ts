@@ -4,6 +4,29 @@ import {
   DrawCmd, cmdPoints, link, circle, path, pin, ground, spring, block, dot, guide, Color,
 } from "./commands";
 
+export interface MechSpec {
+  type?: string;
+  // four-bar
+  ground?: number; crank?: number; coupler?: number; rocker?: number;
+  branch?: number; coupler_point?: [number, number];
+  // slider-crank
+  rod?: number; offset?: number; rod_point?: [number, number];
+  // gears
+  teeth1?: number; teeth2?: number; module?: number; tooth?: number; internal?: boolean;
+  // cam
+  base?: number; lift?: number; profile?: string; dwell?: number;
+  // pendulum
+  length?: number; g?: number; bob?: number; theta0?: number;
+  // pendulum / spring
+  damping?: number;
+  // spring
+  m?: number; k?: number; amp?: number; rest?: number; mass_size?: number;
+  // display / playback (read by the plugin, ignored by mechanisms)
+  shimmer?: number; speed?: number; roughness?: number;
+  strokeWidth?: number; stroke_width?: number;
+  autoplay?: boolean; trace?: boolean; size?: number; accent?: string; caption?: string;
+}
+
 export interface Bounds { min: Vec; max: Vec; }
 
 export interface Mechanism {
@@ -41,7 +64,7 @@ abstract class Base implements Mechanism {
 export class FourBar extends Base {
   O2: Vec = [0, 0]; O4: Vec; r2: number; r3: number; r4: number;
   branch: number; cpFrac: number; cpOff: number;
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     const ground_ = o.ground ?? 4, crank = o.crank ?? 1, coupler = o.coupler ?? 3.5,
       rocker = o.rocker ?? 3.5;
@@ -75,7 +98,7 @@ export class FourBar extends Base {
 // --- 2. slider-crank --------------------------------------------------------
 export class SliderCrank extends Base {
   O: Vec = [0, 0]; r: number; L: number; e: number; rodFrac: number; rodOff: number;
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     this.r = o.crank ?? 1; this.L = o.rod ?? 3.2; this.e = o.offset ?? 0;
     const rp = o.rod_point ?? [0.5, 0];
@@ -112,7 +135,7 @@ export class SliderCrank extends Base {
 export class GearPair extends Base {
   N1: number; N2: number; tooth: number; R1: number; R2: number;
   C1: Vec = [0, 0]; C2: Vec; internal: boolean;
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     this.N1 = o.teeth1 ?? 16; this.N2 = o.teeth2 ?? 10;
     const m = o.module ?? 0.26; this.tooth = o.tooth ?? 0.09;
@@ -176,7 +199,7 @@ export class GearPair extends Base {
 export class Cam extends Base {
   O: Vec = [0, 0]; base: number; lift: number; rod: number;
   dwell: number; profile: string;
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     this.base = o.base ?? 1; this.lift = o.lift ?? 0.9; this.rod = o.rod ?? 1.6;
     this.dwell = clamp(o.dwell ?? 0, 0, 0.9);
@@ -244,7 +267,7 @@ function integrate(
 export class Pendulum extends Base {
   P0: Vec = [0, 0]; L: number; g: number; bob: number;
   theta0: number; damping: number; theta: number[];
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     this.L = o.length ?? 2; this.g = o.g ?? 9.81; this.bob = o.bob ?? 0.28;
     this.theta0 = (o.theta0 ?? 70) * Math.PI / 180;
@@ -289,7 +312,7 @@ export class Pendulum extends Base {
 export class SpringMass extends Base {
   m: number; k: number; amp: number; rest: number; ms: number; damping: number;
   anchor: Vec = [0, 0]; x: number[];
-  constructor(o: any = {}) {
+  constructor(o: MechSpec = {}) {
     super();
     this.m = o.m ?? 1; this.k = o.k ?? 12; this.amp = o.amp ?? 0.8;
     this.rest = o.rest ?? 2.2; this.ms = o.mass_size ?? 0.7;
@@ -320,12 +343,12 @@ export class SpringMass extends Base {
   }
 }
 
-export const REGISTRY: Record<string, new (o: any) => Mechanism> = {
+export const REGISTRY: Record<string, new (o: MechSpec) => Mechanism> = {
   fourbar: FourBar, slidercrank: SliderCrank, gears: GearPair,
   cam: Cam, pendulum: Pendulum, spring: SpringMass,
 };
 
-export function createMechanism(spec: any): Mechanism {
+export function createMechanism(spec: MechSpec): Mechanism {
   const type = String(spec.type ?? "").toLowerCase();
   const Cls = REGISTRY[type];
   if (!Cls) throw new Error(`unknown mechanism type "${spec.type}". Options: ${Object.keys(REGISTRY).join(", ")}`);

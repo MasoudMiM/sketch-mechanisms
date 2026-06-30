@@ -1,6 +1,6 @@
 import { Plugin, parseYaml } from "obsidian";
 import { SketchMechSettings, DEFAULT_SETTINGS, SketchMechSettingTab } from "./settings";
-import { createMechanism } from "./mechanisms";
+import { createMechanism, MechSpec } from "./mechanisms";
 import { MechanismRenderChild, PlaybackOpts } from "./animator";
 
 function num(v: unknown, d: number): number {
@@ -17,20 +17,21 @@ export default class SketchMechPlugin extends Plugin {
 
     this.registerMarkdownCodeBlockProcessor("mechanism", (source, el, ctx) => {
       try {
-        const spec = (parseYaml(source) ?? {}) as Record<string, unknown>;
-        if (typeof spec !== "object") throw new Error("block is empty or not valid YAML");
+        const raw: unknown = (parseYaml(source) as unknown) ?? {};
+        if (typeof raw !== "object" || raw === null) throw new Error("block is empty or not valid YAML");
+        const spec = raw as MechSpec;
         const mech = createMechanism(spec);
         const opts: PlaybackOpts = {
           shimmer: Math.max(0, Math.min(1, num(spec.shimmer, this.settings.shimmer))),
           speed: num(spec.speed, this.settings.speed),
           roughness: num(spec.roughness, this.settings.roughness),
           strokeWidth: num(spec.strokeWidth ?? spec.stroke_width, this.settings.strokeWidth),
-          autoplay: (spec.autoplay as boolean) ?? this.settings.autoplay,
-          trace: (spec.trace as boolean) ?? this.settings.trace,
+          autoplay: spec.autoplay ?? this.settings.autoplay,
+          trace: spec.trace ?? this.settings.trace,
           size: num(spec.size, this.settings.size),
           accent: typeof spec.accent === "string" ? spec.accent : undefined,
           traceColor: mech.traceColor,
-          caption: spec.caption as string | undefined,
+          caption: typeof spec.caption === "string" ? spec.caption : undefined,
         };
         ctx.addChild(new MechanismRenderChild(el, mech, opts));
       } catch (e) {
@@ -45,7 +46,8 @@ export default class SketchMechPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const data = (await this.loadData()) as Partial<SketchMechSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
   }
 
   async saveSettings(): Promise<void> {

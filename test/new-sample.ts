@@ -4,6 +4,8 @@ const dom = new JSDOM("<!DOCTYPE html><body class='theme-light'></body>");
 (global as any).document = dom.window.document;
 (global as any).window = dom.window;
 (global as any).getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+(global as any).activeDocument = dom.window.document;
+(global as any).activeWindow = dom.window;
 import { GearPair, Cam, SliderCrank, FourBar, Pendulum } from "../src/mechanisms";
 import { Renderer, RenderOpts } from "../src/render";
 const SVGNS = "http://www.w3.org/2000/svg";
