@@ -21,3 +21,15 @@
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
 }
+.sketch-mech-note {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-style: italic;
+  max-width: min(var(--smech-width, 440px), 100%);
+  text-align: center;
+}
+.sketch-mech-container:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}

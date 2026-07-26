@@ -3,6 +3,15 @@ import { SketchMechSettings, DEFAULT_SETTINGS, SketchMechSettingTab } from "./se
 import { createMechanism, MechSpec } from "./mechanisms";
 import { MechanismRenderChild, PlaybackOpts } from "./animator";
 
+const DESCRIPTIONS: Record<string, string> = {
+  fourbar: "four-bar linkage",
+  slidercrank: "slider-crank mechanism",
+  gears: "gear pair",
+  cam: "cam and follower",
+  pendulum: "pendulum",
+  spring: "spring-mass system",
+};
+
 function num(v: unknown, d: number): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : d;
@@ -32,6 +41,9 @@ export default class SketchMechPlugin extends Plugin {
           accent: typeof spec.accent === "string" ? spec.accent : undefined,
           traceColor: mech.traceColor,
           caption: typeof spec.caption === "string" ? spec.caption : undefined,
+          describe: DESCRIPTIONS[String(spec.type ?? "").toLowerCase()] ?? "mechanism",
+          notes: mech.notes,
+          pauseOffscreen: this.settings.pauseOffscreen,
         };
         ctx.addChild(new MechanismRenderChild(el, mech, opts));
       } catch (e) {

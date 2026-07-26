@@ -1,7 +1,7 @@
 {
   "id": "sketch-mechanisms",
   "name": "Sketch Mechanisms",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "minAppVersion": "1.4.0",
   "description": "Live hand-drawn animations of 2D mechanisms (four-bar, slider-crank, gears, cam, pendulum, spring) from a simple code block.",
   "author": "Masoud Masoumi",

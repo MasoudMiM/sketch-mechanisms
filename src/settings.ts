@@ -9,6 +9,7 @@ export interface SketchMechSettings {
   autoplay: boolean;
   trace: boolean;
   size: number;
+  pauseOffscreen: boolean;
 }
 
 export const DEFAULT_SETTINGS: SketchMechSettings = {
@@ -19,6 +20,7 @@ export const DEFAULT_SETTINGS: SketchMechSettings = {
   autoplay: true,
   trace: true,
   size: 440,
+  pauseOffscreen: true,
 };
 
 export class SketchMechSettingTab extends PluginSettingTab {
@@ -63,6 +65,12 @@ export class SketchMechSettingTab extends PluginSettingTab {
       .setDesc("Maximum drawing width in pixels.")
       .addSlider((s) => s.setLimits(200, 800, 20).setValue(this.plugin.settings.size)
         .onChange(async (v) => { this.plugin.settings.size = v; await this.plugin.saveSettings(); }));
+
+    new Setting(containerEl)
+      .setName("Pause when off screen")
+      .setDesc("Stop animating drawings you cannot see. Recommended, especially on mobile and in long notes.")
+      .addToggle((t) => t.setValue(this.plugin.settings.pauseOffscreen)
+        .onChange(async (v) => { this.plugin.settings.pauseOffscreen = v; await this.plugin.saveSettings(); }));
 
     new Setting(containerEl)
       .setName("Autoplay")

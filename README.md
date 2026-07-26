@@ -1,11 +1,8 @@
 # Sketch Mechanisms
 
-Live, hand-drawn animations of common 2D mechanisms — four-bar linkages,
-slider-cranks, gear pairs, cams, pendulums, and spring-mass systems — rendered right inside your notes from a simple code block. Strokes are drawn with [rough.js](https://roughjs.com) (the same engine Excalidraw uses), so the look is sketchy and whiteboard-like, and colours follow your Obsidian theme.
+Live, hand-drawn animations of common 2D mechanisms — four-bar linkages, slider-cranks, gear pairs, cams, pendulums, and spring-mass systems — rendered right inside your notes from a simple code block. Strokes are drawn with [rough.js](https://roughjs.com) (the same engine Excalidraw uses), so the look is sketchy and whiteboard-like, and colours follow your Obsidian theme.
 
-Nothing is baked to a file: the animation is a live SVG that plays in reading
-view and Live Preview, works on mobile, and respects your reduced-motion
-setting.
+Nothing is baked to a file: the animation is a live SVG that plays in reading view and Live Preview, works on mobile, and respects your reduced-motion setting.
 
 ## Examples
 
@@ -45,7 +42,15 @@ crank: 1           # driven (short) link
 coupler: 3.5       # floating link carrying the trace point
 rocker: 3.5        # output link
 coupler_point: [0.45, 1.4]   # [fraction along coupler, perpendicular offset]
+branch: 1                    # 1 or -1: which of the two assembly solutions to use
 ```
+
+If the link lengths do not satisfy the Grashof condition, the crank physically
+cannot make a full revolution. Rather than failing, the drawing rocks back and
+forth over the range the linkage can actually reach, and a short note under the
+drawing says so (for example: *triple-rocker: the crank cannot fully rotate, so
+it rocks between 42° and 138°*). Only genuinely impossible geometry — where the
+coupler and rocker can never bridge the gap — is reported as an error.
 
 **slider-crank**
 ```mechanism
@@ -55,6 +60,9 @@ rod: 3.2
 offset: 0              # vertical offset of the slider track
 rod_point: [0.5, 0]    # marked/traced point on the rod: [fraction, perpendicular offset]
 ```
+
+As with the four-bar, a rod too short to reach the track (`rod` < `crank` +
+`|offset|`) rocks over its reachable range instead of snapping.
 
 **gear pair** (external, or internal/ring)
 ```mechanism
@@ -108,7 +116,15 @@ damping: 0         # damping ratio 0-0.99; >0 decays, then restarts each loop
 | `caption`     | —       | small caption under the drawing                                |
 
 Block values override the global defaults set in **Settings → Sketch
-Mechanisms**.
+Mechanisms**, which also has a **Pause when off screen** toggle (on by default):
+drawings you cannot see stop animating, which matters in long notes and on
+mobile.
+
+### Accessibility
+
+Each drawing is focusable and can be played or paused with <kbd>Space</kbd> or
+<kbd>Enter</kbd> as well as by clicking, is labelled for screen readers, and
+starts paused when your system asks for reduced motion.
 
 ## Manual installation
 
@@ -129,11 +145,27 @@ npm run dev        # watch mode
 
 ## Tests
 
-The kinematics are cross-checked numerically against a reference
-implementation, and the renderer is exercised under jsdom:
+```bash
+npm test
+```
+
+Three suites run:
+
+- **`test/check.ts`** — kinematics. Closed-form results are cross-checked
+  against `test/reference.py`, an independent Python implementation of the same
+  mechanisms, to 1e-9; the rest are invariants (cam dwell fractions, gear
+  ratios, damping decay, assembly limits).
+- **`test/rigid.ts`** — the renderer under jsdom: that cached geometry is
+  byte-identical to freshly generated geometry, and that rigid-body rotations
+  are applied correctly.
+- **`test/shimmer.ts`** — that `shimmer: 0` really is stable and `shimmer: 1`
+  really does re-roll strokes.
+
+`reference.json` is committed so the tests run on a fresh clone. To regenerate
+it after changing the kinematics:
 
 ```bash
-npx esbuild test/check.ts --bundle --platform=node --format=cjs --outfile=test/check.cjs && node test/check.cjs
+npm run reference     # runs test/reference.py
 ```
 
 
