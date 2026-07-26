@@ -1,13 +1,15 @@
 {
   "name": "sketch-mechanisms",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Live hand-drawn 2D mechanism animations (linkages, gears, cams, pendulums, springs) in your notes.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc -noEmit -skipLibCheck",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "test": "esbuild test/check.ts --bundle --platform=node --format=cjs --outfile=test/check.cjs && node test/check.cjs && esbuild test/rigid.ts --bundle --platform=node --format=cjs --external:jsdom --outfile=test/rigid.cjs && node test/rigid.cjs && esbuild test/shimmer.ts --bundle --platform=node --format=cjs --external:jsdom --outfile=test/shimmer.cjs && node test/shimmer.cjs",
+    "reference": "python3 test/reference.py"
   },
   "keywords": [
     "obsidian",
@@ -31,6 +33,6 @@
     "roughjs": "^4.6.6"
   },
   "engines": {
-    "node": ">=18.18"
+    "node": ">=20.19"
   }
 }

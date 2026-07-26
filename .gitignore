@@ -3,4 +3,4 @@ main.js
 test/*.cjs
 test/svg/
 *.png
-reference.json
+test/vis/
