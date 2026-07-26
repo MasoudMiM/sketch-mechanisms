@@ -1,5 +1,8 @@
 // The six mechanisms (pure logic, no DOM — unit-testable in node).
-import { Vec, add, sub, scale, norm, rotate, circleCircle } from "./geometry";
+import {
+  Vec, add, sub, scale, norm, rotate, circleCircle,
+  AngleRange, phaseToAngle, feasibleArc,
+} from "./geometry";
 import {
   DrawCmd, cmdPoints, link, circle, path, pin, ground, spring, block, dot, guide, Color,
 } from "./commands";
@@ -34,6 +37,9 @@ export interface Mechanism {
   tracePoint(phase: number): Vec | null;
   traceColor: Color;
   bounds(): Bounds;
+  /** Human-readable remarks about the mechanism as configured (e.g. that the
+   *  crank rocks instead of rotating). Shown under the drawing. */
+  notes: string[];
 }
 
 const TAU = 2 * Math.PI;
@@ -42,6 +48,7 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 
 abstract class Base implements Mechanism {
   traceColor: Color = "red";
+  notes: string[] = [];
   abstract commandsAt(phase: number): DrawCmd[];
   tracePoint(_phase: number): Vec | null { return null; }
   bounds(samples = 96): Bounds {
@@ -61,30 +68,93 @@ abstract class Base implements Mechanism {
 }
 
 // --- 1. four-bar ------------------------------------------------------------
+
+/** Grashof classification of a four-bar from its four link lengths. */
+export type Grashof =
+  | "crank-rocker" | "double-crank" | "double-rocker" | "rocker-crank"
+  | "change-point" | "triple-rocker";
+
+export function classify(ground: number, crank: number, coupler: number, rocker: number): Grashof {
+  const links = [ground, crank, coupler, rocker];
+  const s = Math.min(...links), l = Math.max(...links);
+  const sum = links.reduce((a, b) => a + b, 0);
+  const pq = sum - s - l;                       // the two intermediate links
+  if (Math.abs(s + l - pq) < 1e-12) return "change-point";
+  if (s + l > pq) return "triple-rocker";        // non-Grashof: nothing rotates fully
+  const shortest = links.indexOf(s);             // 0 ground, 1 crank, 2 coupler, 3 rocker
+  return shortest === 0 ? "double-crank"
+    : shortest === 1 ? "crank-rocker"
+    : shortest === 2 ? "double-rocker"
+    : "rocker-crank";
+}
+
+/** Crank angles at which a four-bar can be assembled.
+ *  |A-O4| = sqrt(g^2 + a^2 - 2 g a cos(th)) must lie in [|b-c|, b+c]. */
+export function fourbarRange(ground: number, crank: number, coupler: number, rocker: number): AngleRange | null {
+  const g = ground, a = crank, b = coupler, c = rocker;
+  if (!(g > 0 && a > 0 && b > 0 && c > 0)) return null;
+  const K = (d: number) => (g * g + a * a - d * d) / (2 * g * a);
+  const cl = (x: number) => Math.max(-1, Math.min(1, x));
+  const th0 = Math.acos(cl(K(Math.abs(b - c))));  // lower limit (rocker folded)
+  const th1 = Math.acos(cl(K(b + c)));            // upper limit (coupler+rocker straight)
+  if (th1 - th0 < 1e-9) return null;              // never assembles
+  const full = th0 <= 1e-9 && th1 >= Math.PI - 1e-9;
+  if (full) return { lo: 0, hi: 2 * Math.PI, full: true };
+  // when th0 is 0 the two circuits join at th = 0, giving one wide arc
+  return th0 <= 1e-9 ? { lo: -th1, hi: th1, full: false } : { lo: th0, hi: th1, full: false };
+}
+
 export class FourBar extends Base {
   O2: Vec = [0, 0]; O4: Vec; r2: number; r3: number; r4: number;
   branch: number; cpFrac: number; cpOff: number;
+  range: AngleRange; grashof: Grashof;
   constructor(o: MechSpec = {}) {
     super();
     const ground_ = o.ground ?? 4, crank = o.crank ?? 1, coupler = o.coupler ?? 3.5,
       rocker = o.rocker ?? 3.5;
+    for (const [name, v] of [["ground", ground_], ["crank", crank], ["coupler", coupler], ["rocker", rocker]] as [string, number][]) {
+      if (!(v > 0) || !Number.isFinite(v)) throw new Error(`four-bar: "${name}" must be a positive number (got ${v})`);
+    }
     this.O4 = [ground_, 0];
     this.r2 = crank; this.r3 = coupler; this.r4 = rocker;
     this.branch = o.branch ?? 1;
     const cp = o.coupler_point ?? [0.45, 1.4];
     this.cpFrac = cp[0]; this.cpOff = cp[1];
+
+    this.grashof = classify(ground_, crank, coupler, rocker);
+    const range = fourbarRange(ground_, crank, coupler, rocker);
+    if (!range) {
+      throw new Error(
+        `four-bar cannot be assembled: with ground ${ground_} and crank ${crank}, ` +
+        `the coupler (${coupler}) and rocker (${rocker}) can never bridge the gap. ` +
+        `Try a longer coupler or rocker, or a shorter ground.`);
+    }
+    this.range = range;
+    if (!range.full) {
+      const deg = (x: number) => Math.round((x * 180) / Math.PI);
+      this.notes.push(
+        `${this.grashof}: the crank cannot fully rotate, so it rocks between ` +
+        `${deg(range.lo)}\u00b0 and ${deg(range.hi)}\u00b0.`);
+    }
   }
+  /** Crank angle at a given animation phase. */
+  angleAt(phase: number): number { return phaseToAngle(phase, this.range); }
   private state(th: number): [Vec, Vec, Vec] {
     const A = add(this.O2, [this.r2 * Math.cos(th), this.r2 * Math.sin(th)]);
-    const B = circleCircle(A, this.r3, this.O4, this.r4, this.branch);
-    if (!B) throw new Error("four-bar cannot assemble at some angle; check link lengths (try larger coupler/rocker)");
-    const ab = sub(B, A); const L = norm(ab);
+    let B = circleCircle(A, this.r3, this.O4, this.r4, this.branch);
+    if (!B) {
+      // exactly at (or a hair past) a toggle position: fall back to the
+      // collinear pose rather than failing the whole block
+      const d = sub(this.O4, A); const L = norm(d) || 1;
+      B = add(A, scale(d, this.r3 / L));
+    }
+    const ab = sub(B, A); const L = norm(ab) || 1;
     const t: Vec = [ab[0] / L, ab[1] / L]; const n: Vec = [-t[1], t[0]];
     const P = add(add(A, scale(ab, this.cpFrac)), scale(n, this.cpOff));
     return [A, B, P];
   }
   commandsAt(phase: number): DrawCmd[] {
-    const [A, B, P] = this.state(phase * TAU);
+    const [A, B, P] = this.state(this.angleAt(phase));
     return [
       link(this.O2, A, "blue"),
       path([A, B, P], "ink", 2.4, true, "plate"),
@@ -92,18 +162,39 @@ export class FourBar extends Base {
       ground(this.O2), ground(this.O4), pin(A), pin(B), dot(P),
     ];
   }
-  tracePoint(phase: number): Vec { return this.state(phase * TAU)[2]; }
+  tracePoint(phase: number): Vec { return this.state(this.angleAt(phase))[2]; }
 }
 
 // --- 2. slider-crank --------------------------------------------------------
 export class SliderCrank extends Base {
   O: Vec = [0, 0]; r: number; L: number; e: number; rodFrac: number; rodOff: number;
+  range: AngleRange;
   constructor(o: MechSpec = {}) {
     super();
     this.r = o.crank ?? 1; this.L = o.rod ?? 3.2; this.e = o.offset ?? 0;
+    if (!(this.r > 0) || !(this.L > 0)) {
+      throw new Error(`slider-crank: "crank" and "rod" must be positive (got crank ${this.r}, rod ${this.L})`);
+    }
     const rp = o.rod_point ?? [0.5, 0];
     this.rodFrac = rp[0]; this.rodOff = rp[1];
+    // the rod can reach the slider track only while |offset - r sin(th)| <= rod
+    const reach = (th: number) => Math.abs(this.e - this.r * Math.sin(th)) <= this.L;
+    const range = feasibleArc(reach);
+    if (!range) {
+      throw new Error(
+        `slider-crank cannot be assembled: a rod of ${this.L} can never reach a ` +
+        `track offset ${this.e} from a crank of ${this.r}. ` +
+        `Rod must be at least crank + |offset| = ${(this.r + Math.abs(this.e)).toFixed(2)} for full rotation.`);
+    }
+    this.range = range;
+    if (!range.full) {
+      const deg = (x: number) => Math.round((x * 180) / Math.PI);
+      this.notes.push(
+        `The rod (${this.L}) is shorter than crank + |offset| (${(this.r + Math.abs(this.e)).toFixed(2)}), ` +
+        `so the crank rocks between ${deg(range.lo)}\u00b0 and ${deg(range.hi)}\u00b0 instead of rotating.`);
+    }
   }
+  angleAt(phase: number): number { return phaseToAngle(phase, this.range); }
   private state(th: number): [Vec, Vec] {
     const A = add(this.O, [this.r * Math.cos(th), this.r * Math.sin(th)]);
     const disc = this.L * this.L - (this.e - A[1]) * (this.e - A[1]);
@@ -116,7 +207,7 @@ export class SliderCrank extends Base {
     return add(add(A, scale(ab, this.rodFrac)), scale(n, this.rodOff));
   }
   commandsAt(phase: number): DrawCmd[] {
-    const [A, B] = this.state(phase * TAU);
+    const [A, B] = this.state(this.angleAt(phase));
     const xLo = this.O[0] - this.r - 0.4, xHi = this.O[0] + this.r + this.L + 0.6;
     return [
       guide([xLo, this.e], [xHi, this.e]),
@@ -126,7 +217,7 @@ export class SliderCrank extends Base {
     ];
   }
   tracePoint(phase: number): Vec {
-    const [A, B] = this.state(phase * TAU);
+    const [A, B] = this.state(this.angleAt(phase));
     return this.rodPoint(A, B);
   }
 }
@@ -135,6 +226,7 @@ export class SliderCrank extends Base {
 export class GearPair extends Base {
   N1: number; N2: number; tooth: number; R1: number; R2: number;
   C1: Vec = [0, 0]; C2: Vec; internal: boolean;
+  private base1!: Vec[]; private base2!: Vec[];
   constructor(o: MechSpec = {}) {
     super();
     this.N1 = o.teeth1 ?? 16; this.N2 = o.teeth2 ?? 10;
@@ -148,6 +240,10 @@ export class GearPair extends Base {
     } else {
       this.C2 = [this.R1 + this.R2, 0];
     }
+    // Both gear bodies are rigid: build the sketchy outline once at angle 0 and
+    // let the renderer rotate it, instead of regenerating it every frame.
+    this.base1 = this.outline(this.C1, this.R1, this.N1, 0);
+    this.base2 = this.outline(this.C2, this.R2, this.N2, 0, this.internal);
   }
   private outline(center: Vec, R: number, N: number, phase: number, invert = false): Vec[] {
     const sign = invert ? -1 : 1;
@@ -175,18 +271,18 @@ export class GearPair extends Base {
     const phi2 = this.phase2(phi);
     const m1 = add(this.C1, scale([Math.cos(phi), Math.sin(phi)], this.R1 * 0.7));
     const cmds: DrawCmd[] = [
-      path(this.outline(this.C1, this.R1, this.N1, phi), "ink", 3, true, "blue"),
+      path(this.base1, "ink", 3, true, "blue", { c: this.C1, a: phi }),
       link(this.C1, m1, "ink", 2.4),
       circle(this.C1, this.R1 * 0.16),
       ground(this.C1),
     ];
     if (this.internal) {
-      cmds.push(path(this.outline(this.C2, this.R2, this.N2, phi2, true), "green", 3, true));
+      cmds.push(path(this.base2, "green", 3, true, undefined, { c: this.C2, a: phi2 }));
       cmds.push(circle(this.C2, this.R2 * (1 + this.tooth) * 1.1, "ink", 3));
       cmds.push(ground(this.C2));
     } else {
       const m2 = add(this.C2, scale([Math.cos(phi2), Math.sin(phi2)], this.R2 * 0.7));
-      cmds.push(path(this.outline(this.C2, this.R2, this.N2, phi2), "ink", 3, true, "green"));
+      cmds.push(path(this.base2, "ink", 3, true, "green", { c: this.C2, a: phi2 }));
       cmds.push(link(this.C2, m2, "ink", 2.4));
       cmds.push(circle(this.C2, this.R2 * 0.16));
       cmds.push(ground(this.C2));
@@ -199,11 +295,13 @@ export class GearPair extends Base {
 export class Cam extends Base {
   O: Vec = [0, 0]; base: number; lift: number; rod: number;
   dwell: number; profile: string;
+  private baseOutline!: Vec[];
   constructor(o: MechSpec = {}) {
     super();
     this.base = o.base ?? 1; this.lift = o.lift ?? 0.9; this.rod = o.rod ?? 1.6;
     this.dwell = clamp(o.dwell ?? 0, 0, 0.9);
     this.profile = (o.profile ?? "harmonic").toLowerCase();
+    this.baseOutline = this.outline(0);   // rigid: rotated by the renderer
   }
   private ease(t: number): number {
     return this.profile === "cycloidal"
@@ -237,7 +335,7 @@ export class Cam extends Base {
     const gx = this.base + this.lift + 0.5;
     return [
       guide([-0.45, 0], [-0.45, gx + this.rod]), guide([0.45, 0], [0.45, gx + this.rod]),
-      path(this.outline(theta), "ink", 3, true, "blue"),
+      path(this.baseOutline, "ink", 3, true, "blue", { c: this.O, a: theta }),
       link(this.O, marker, "ink", 2.2), link(contact, tip),
       block([tip[0], tip[1] + 0.18], 1.1, 0.36, "ink"),
       circle(contact, 0.16, "red", 3, "red"),

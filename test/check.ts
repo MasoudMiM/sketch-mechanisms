@@ -1,6 +1,9 @@
 import * as fs from "fs";
-import { Vec, sub, norm } from "../src/geometry";
-import { FourBar, SliderCrank, GearPair, Cam, Pendulum, SpringMass } from "../src/mechanisms";
+import { Vec, sub, norm, feasibleArc } from "../src/geometry";
+import {
+  FourBar, SliderCrank, GearPair, Cam, Pendulum, SpringMass,
+  classify, fourbarRange, createMechanism,
+} from "../src/mechanisms";
 
 const ref = JSON.parse(fs.readFileSync(__dirname + "/../reference.json", "utf8"));
 const phases = [0.0, 0.1, 0.25, 0.5, 0.7, 0.9];
@@ -110,6 +113,118 @@ console.log("7. new options");
     `${ampLate(pDa.theta, 0.7, 1).toFixed(3)} vs ${ampLate(pDa.theta, 0, 0.3).toFixed(3)}`);
   const sDa = new SpringMass({ damping: 0.12 });
   ok("damped spring decays", ampLate(sDa.x, 0.7, 1) < 0.6 * ampLate(sDa.x, 0, 0.3));
+}
+
+console.log("8. Grashof classification");
+{
+  // ground, crank, coupler, rocker
+  ok("default (4,1,3.5,3.5) is a crank-rocker", classify(4, 1, 3.5, 3.5) === "crank-rocker",
+    classify(4, 1, 3.5, 3.5));
+  ok("shortest = ground -> double-crank", classify(1, 3, 3.5, 3.5) === "double-crank",
+    classify(1, 3, 3.5, 3.5));
+  ok("shortest = coupler -> double-rocker", classify(3.5, 3, 1, 3.5) === "double-rocker",
+    classify(3.5, 3, 1, 3.5));
+  ok("shortest = rocker -> rocker-crank", classify(3.5, 3, 3.5, 1) === "rocker-crank",
+    classify(3.5, 3, 3.5, 1));
+  ok("s+l > p+q -> triple-rocker (non-Grashof)", classify(4, 3, 1.5, 1.5) === "triple-rocker",
+    classify(4, 3, 1.5, 1.5));
+  ok("s+l = p+q -> change-point", classify(3, 1, 2, 2) === "change-point", classify(3, 1, 2, 2));
+}
+
+console.log("9. limited-rotation four-bar (the 1.0 crash case)");
+{
+  // 1.0 threw out of bounds() for anything that could not assemble at all 96
+  // sampled angles, killing the whole block. It must now rock instead.
+  const nonGrashof = new FourBar({ ground: 4, crank: 3, coupler: 1.5, rocker: 1.5 });
+  ok("non-Grashof four-bar constructs", true);
+  ok("reports it cannot fully rotate", nonGrashof.range.full === false);
+  ok("emits a note for the reader", nonGrashof.notes.length === 1, JSON.stringify(nonGrashof.notes));
+
+  let threw = false, worstErr = 0;
+  for (let i = 0; i <= 400; i++) {
+    const ph = i / 400;
+    try {
+      const cmds = nonGrashof.commandsAt(ph);
+      const finite = cmds.every((c) => JSON.stringify(c).indexOf("null") < 0);
+      if (!finite) threw = true;
+      // every pose must be a genuine assembly: |A-B| = coupler, |B-O4| = rocker
+      const th = nonGrashof.angleAt(ph);
+      const A: Vec = [nonGrashof.r2 * Math.cos(th), nonGrashof.r2 * Math.sin(th)];
+      const B = (nonGrashof as any).state(th)[1] as Vec;
+      worstErr = Math.max(worstErr,
+        Math.abs(norm(sub(B, A)) - nonGrashof.r3),
+        Math.abs(norm(sub(B, nonGrashof.O4)) - nonGrashof.r4));
+    } catch { threw = true; }
+  }
+  ok("never throws across a full cycle", !threw);
+  ok("every pose is a valid assembly", worstErr < 1e-6, `worst link-length error ${worstErr.toExponential(2)}`);
+  ok("bounds() is finite", Object.values(nonGrashof.bounds()).flat().every((v) => Number.isFinite(v)));
+
+  // rocking loops seamlessly: same pose at phase 0 and 1, and it reverses
+  ok("phase 0 and 1 coincide (clean loop)",
+    close(nonGrashof.angleAt(0), nonGrashof.angleAt(1), 1e-9));
+  ok("motion actually reverses (rocks, not rotates)",
+    nonGrashof.angleAt(0.25) > nonGrashof.angleAt(0) && nonGrashof.angleAt(0.75) < nonGrashof.angleAt(0.5));
+
+  // closed-form range agrees with a brute-force scan of assemblable angles
+  const g = 4, a = 3, b = 1.5, c = 1.5;
+  const scan = feasibleArc((th) => {
+    const d = Math.hypot(g - a * Math.cos(th), -a * Math.sin(th));
+    return d <= b + c && d >= Math.abs(b - c);
+  }, 20000);
+  const exact = fourbarRange(g, a, b, c)!;
+  // the scan may report the same arc wrapped past 2pi, so compare width and
+  // mid-angle rather than raw endpoints
+  const TAU2 = 2 * Math.PI;
+  const wrapDiff = (x: number, y: number) => Math.abs(((x - y) % TAU2 + TAU2 + Math.PI) % TAU2 - Math.PI);
+  ok("closed-form range matches numeric scan",
+    close(exact.hi - exact.lo, scan!.hi - scan!.lo, 3e-3) &&
+    wrapDiff((exact.lo + exact.hi) / 2, (scan!.lo + scan!.hi) / 2) < 3e-3,
+    `exact [${exact.lo.toFixed(4)}, ${exact.hi.toFixed(4)}] scan [${scan!.lo.toFixed(4)}, ${scan!.hi.toFixed(4)}]`);
+
+  // Grashof linkages must be untouched: still a full, linear revolution
+  const cr = new FourBar({});
+  ok("crank-rocker still rotates fully", cr.range.full === true);
+  ok("crank-rocker angle is still linear in phase", close(cr.angleAt(0.25), Math.PI / 2, 1e-12));
+  ok("crank-rocker emits no notes", cr.notes.length === 0);
+
+  // truly impossible geometry still fails, but with a useful message
+  let msg = "";
+  try { new FourBar({ ground: 10, crank: 1, coupler: 1, rocker: 1 }); } catch (e) { msg = (e as Error).message; }
+  ok("impossible four-bar throws", msg.length > 0);
+  ok("...and the message says what to change", /longer coupler or rocker/.test(msg), msg);
+  let msg2 = "";
+  try { new FourBar({ crank: 0 }); } catch (e) { msg2 = (e as Error).message; }
+  ok("zero-length link is rejected", /positive number/.test(msg2), msg2);
+}
+
+console.log("10. limited-rotation slider-crank");
+{
+  const short = new SliderCrank({ crank: 1, rod: 1.2, offset: 0.9 });   // rod < crank + |offset|
+  ok("short-rod slider-crank constructs", short.range.full === false);
+  ok("emits a note", short.notes.length === 1, JSON.stringify(short.notes));
+  let bad = 0;
+  for (let i = 0; i <= 400; i++) {
+    const th = short.angleAt(i / 400);
+    const [A, B] = (short as any).state(th) as [Vec, Vec];
+    if (!Number.isFinite(B[0]) || Math.abs(norm(sub(B, A)) - short.L) > 1e-6) bad++;
+  }
+  ok("rod length is respected at every pose", bad === 0, `${bad} bad poses`);
+  const okSlider = new SliderCrank({});
+  ok("normal slider-crank unaffected", okSlider.range.full === true && okSlider.notes.length === 0);
+  let msg = "";
+  try { new SliderCrank({ crank: 1, rod: 0.2, offset: 5 }); } catch (e) { msg = (e as Error).message; }
+  ok("unreachable track throws with guidance", /Rod must be at least/.test(msg), msg);
+}
+
+console.log("11. every mechanism reports notes and survives its own defaults");
+{
+  for (const type of ["fourbar", "slidercrank", "gears", "cam", "pendulum", "spring"]) {
+    const m = createMechanism({ type });
+    const finite = [0, 0.33, 0.66, 0.99].every((ph) =>
+      m.commandsAt(ph).length > 0 && Object.values(m.bounds()).flat().every((v) => Number.isFinite(v)));
+    ok(`${type}: renders and has notes array`, finite && Array.isArray(m.notes));
+  }
 }
 
 console.log(fails ? `\n${fails} CHECK(S) FAILED` : "\nALL CHECKS PASSED");
