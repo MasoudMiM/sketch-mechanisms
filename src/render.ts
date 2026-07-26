@@ -61,6 +61,12 @@ export class Renderer {
   private amp: number; private pinR: number; private groundS: number;
   private springW: number; private dotR: number;
   private trace: (Vec | null)[] = [];
+  private target!: SVGElement;
+  /** Per-command node cache. A command whose geometry is unchanged since the
+   *  last frame is re-appended rather than re-generated: rough.js path data is
+   *  by far the most expensive thing we do, and most of a scene is static. */
+  private cache = new Map<number, { key: string; node: SVGGElement }>();
+  private traceNodes?: { full: SVGElement; part: SVGElement };
   viewBox: { x: number; y: number; w: number; h: number };
 
   constructor(private svg: SVGSVGElement, private mech: Mechanism, private opts: RenderOpts) {
@@ -89,6 +95,8 @@ export class Renderer {
   private P(p: Vec): Vec { return [p[0] * this.S, -p[1] * this.S]; }
 
   private setPalette() {
+    this.cache.clear();
+    this.traceNodes = undefined;
     this.pal = palette(this.dark);
     if (this.opts.accent) {
       const a = this.opts.accent;
@@ -114,7 +122,7 @@ export class Renderer {
     };
   }
 
-  private svgLine(p: Vec, q: Vec, stroke: string, dash = false) {
+  private svgLine(p: Vec, q: Vec, stroke: string, dash = false) {  // appends to this.target
     const a = this.P(p), b = this.P(q);
     const el = activeDocument.createElementNS(SVGNS, "line");
     el.setAttribute("x1", `${a[0]}`); el.setAttribute("y1", `${a[1]}`);
@@ -122,50 +130,52 @@ export class Renderer {
     el.setAttribute("stroke", stroke); el.setAttribute("stroke-width", `${this.amp * 0.5}`);
     if (dash) el.setAttribute("stroke-dasharray", `${this.amp * 3} ${this.amp * 2.4}`);
     el.setAttribute("stroke-linecap", "round");
-    this.svg.appendChild(el);
+    this.target.appendChild(el);
   }
-  private polyline(pts: Vec[], stroke: string, width: number, opacity = 1) {
+  private polyline(pts: Vec[], stroke: string, width: number, opacity = 1): SVGElement {
     const el = activeDocument.createElementNS(SVGNS, "polyline");
     el.setAttribute("points", pts.map((p) => { const f = this.P(p); return `${f[0]},${f[1]}`; }).join(" "));
     el.setAttribute("fill", "none"); el.setAttribute("stroke", stroke);
     el.setAttribute("stroke-width", `${width}`); el.setAttribute("stroke-linecap", "round");
     el.setAttribute("stroke-linejoin", "round"); el.setAttribute("opacity", `${opacity}`);
-    this.svg.appendChild(el);
+    return el;
   }
 
   private drawCmd(c: DrawCmd, idx: number, frame: number) {
     switch (c.kind) {
       case "link": {
         const a = this.P(c.p), b = this.P(c.q);
-        this.svg.appendChild(this.rc.line(a[0], a[1], b[0], b[1], this.base(idx, frame, c.color, c.lw)));
+        this.target.appendChild(this.rc.line(a[0], a[1], b[0], b[1], this.base(idx, frame, c.color, c.lw)));
         break;
       }
       case "circle": {
         const a = this.P(c.c); const opt: Options = this.base(idx, frame, c.color, c.lw);
         if (c.fill) { opt.fill = this.fillOf(c.fill); opt.fillStyle = "solid"; }
-        this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * c.r * this.S, opt));
+        this.target.appendChild(this.rc.circle(a[0], a[1], 2 * c.r * this.S, opt));
         break;
       }
       case "path": {
-        const pts = c.points.map((p) => this.P(p)) as [number, number][];
+        // rigid shapes are generated at angle 0; drawFrame applies the rotation
+        const src = c.rigid ? c.points : c.points;
+        const pts = src.map((p) => this.P(p)) as [number, number][];
         const opt: Options = this.base(idx, frame, c.color, c.lw);
         if (c.fill) { opt.fill = this.fillOf(c.fill); opt.fillStyle = "solid"; }
-        this.svg.appendChild(c.closed ? this.rc.polygon(pts, opt) : this.rc.linearPath(pts, opt));
+        this.target.appendChild(c.closed ? this.rc.polygon(pts, opt) : this.rc.linearPath(pts, opt));
         break;
       }
       case "pin": {
         const a = this.P(c.p); const opt: Options = this.base(idx, frame, c.color, 2.4);
         opt.fill = this.pal.paper; opt.fillStyle = "solid";
-        this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
+        this.target.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
         break;
       }
       case "ground": {
         const a = this.P(c.p); const opt: Options = this.base(idx, frame, c.color, 2.4);
         opt.fill = this.pal.paper; opt.fillStyle = "solid";
-        this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
+        this.target.appendChild(this.rc.circle(a[0], a[1], 2 * this.pinR, opt));
         const s = this.groundS, baseY = a[1] + s * 1.5;
         const tri: [number, number][] = [[a[0] - s, baseY], [a[0] + s, baseY], [a[0], a[1]]];
-        this.svg.appendChild(this.rc.polygon(tri, this.base(idx, frame, c.color, 2)));
+        this.target.appendChild(this.rc.polygon(tri, this.base(idx, frame, c.color, 2)));
         for (let i = 0; i < 5; i++) {
           const x = a[0] - s + i * (2 * s / 4);
           const el = activeDocument.createElementNS(SVGNS, "line");
@@ -173,7 +183,7 @@ export class Renderer {
           el.setAttribute("x2", `${x - s * 0.55}`); el.setAttribute("y2", `${baseY + s * 0.7}`);
           el.setAttribute("stroke", this.strokeOf(c.color)); el.setAttribute("stroke-width", `${this.amp * 0.45}`);
           el.setAttribute("stroke-linecap", "round");
-          this.svg.appendChild(el);
+          this.target.appendChild(el);
         }
         break;
       }
@@ -194,19 +204,19 @@ export class Renderer {
         el.setAttribute("fill", "none"); el.setAttribute("stroke", this.strokeOf(c.color));
         el.setAttribute("stroke-width", `${2.6 * (this.opts.strokeWidth / 4) * 1.15}`);
         el.setAttribute("stroke-linecap", "round"); el.setAttribute("stroke-linejoin", "round");
-        this.svg.appendChild(el);
+        this.target.appendChild(el);
         break;
       }
       case "block": {
         const sc = this.P(c.center); const w = c.w * this.S, h = c.h * this.S;
         const opt: Options = this.base(idx, frame, c.color, 3);
         opt.fill = c.fill ? this.fillOf(c.fill) : this.pal.paper; opt.fillStyle = "solid";
-        this.svg.appendChild(this.rc.rectangle(sc[0] - w / 2, sc[1] - h / 2, w, h, opt));
+        this.target.appendChild(this.rc.rectangle(sc[0] - w / 2, sc[1] - h / 2, w, h, opt));
         break;
       }
       case "dot": {
         const a = this.P(c.p);
-        this.svg.appendChild(this.rc.circle(a[0], a[1], 2 * this.dotR,
+        this.target.appendChild(this.rc.circle(a[0], a[1], 2 * this.dotR,
           { fill: this.strokeOf(c.color), fillStyle: "solid", stroke: this.pal.paper, strokeWidth: 1.6, roughness: 0.6, seed: 42 }));
         break;
       }
@@ -216,21 +226,82 @@ export class Renderer {
     }
   }
 
+  /** Identity of a command's *generated geometry*. Equal keys on consecutive
+   *  frames mean the cached node can be re-used. Returns null for anything not
+   *  worth caching (shimmering strokes, or big outlines with no rigid hint,
+   *  where building the key would cost as much as redrawing). */
+  private cacheKey(c: DrawCmd): string | null {
+    if (this.opts.shimmer > 0) return null;      // strokes must re-roll each frame
+    const n = (x: number) => x.toFixed(4);
+    switch (c.kind) {
+      case "path":
+        // rigid: base points never change, so the key ignores the angle
+        if (c.rigid) return `path|rigid|${c.color}|${c.lw}|${c.closed}|${c.fill ?? ""}`;
+        if (c.points.length > 24) return null;    // too big to key cheaply
+        return `path|${c.color}|${c.lw}|${c.closed}|${c.fill ?? ""}|` +
+          c.points.map((p) => `${n(p[0])},${n(p[1])}`).join(";");
+      case "link": case "guide": case "spring":
+        return `${c.kind}|${c.color}|${n(c.p[0])},${n(c.p[1])}|${n(c.q[0])},${n(c.q[1])}` +
+          (c.kind === "link" ? `|${c.lw}` : c.kind === "spring" ? `|${c.coils}` : "");
+      case "circle":
+        return `circle|${c.color}|${c.lw}|${c.fill ?? ""}|${n(c.c[0])},${n(c.c[1])}|${n(c.r)}`;
+      case "block":
+        return `block|${c.color}|${c.fill ?? ""}|${n(c.center[0])},${n(c.center[1])}|${n(c.w)}x${n(c.h)}`;
+      case "pin": case "ground": case "dot":
+        return `${c.kind}|${c.color}|${n(c.p[0])},${n(c.p[1])}`;
+    }
+  }
+
+  /** SVG transform that reproduces a data-space rotation of `a` about `c`.
+   *  Render space flips y, so the on-screen rotation runs the other way. */
+  private rigidTransform(c: Vec, a: number): string {
+    const p = this.P(c);
+    return `rotate(${(-a * 180) / Math.PI} ${p[0]} ${p[1]})`;
+  }
+
   drawFrame(phase: number, frame: number) {
     // re-read palette if the user toggled the theme
     const nowDark = isDark();
     if (nowDark !== this.dark) { this.dark = nowDark; this.setPalette(); }
 
     while (this.svg.firstChild) this.svg.removeChild(this.svg.firstChild);
+
     const showTrace = this.opts.trace !== false;
     const hasTrace = showTrace && this.trace.some((t) => t);
     if (hasTrace) {
       const full = this.trace.filter((t): t is Vec => !!t);
-      this.polyline(full, this.strokeOf(this.opts.traceColor), this.amp * 0.9, 0.22);
+      if (!this.traceNodes) {
+        this.traceNodes = {
+          full: this.polyline(full, this.strokeOf(this.opts.traceColor), this.amp * 0.9, 0.22),
+          part: this.polyline(full, this.strokeOf(this.opts.traceColor), this.amp * 1.8, 1),
+        };
+      }
+      this.svg.appendChild(this.traceNodes.full);
       const upto = Math.max(1, Math.floor(phase * this.trace.length));
       const part = this.trace.slice(0, upto).filter((t): t is Vec => !!t);
-      if (part.length > 1) this.polyline(part, this.strokeOf(this.opts.traceColor), this.amp * 1.8, 1);
+      if (part.length > 1) {
+        this.traceNodes.part.setAttribute(
+          "points", part.map((p) => { const f = this.P(p); return `${f[0]},${f[1]}`; }).join(" "));
+        this.svg.appendChild(this.traceNodes.part);
+      }
     }
-    this.mech.commandsAt(phase).forEach((c, i) => this.drawCmd(c, i, frame));
+
+    this.mech.commandsAt(phase).forEach((c, i) => {
+      const key = this.cacheKey(c);
+      const hit = key !== null ? this.cache.get(i) : undefined;
+      let g: SVGGElement;
+      if (hit && hit.key === key) {
+        g = hit.node;                                  // unchanged: re-use it
+      } else {
+        g = activeDocument.createElementNS(SVGNS, "g");
+        this.target = g;
+        this.drawCmd(c, i, frame);
+        if (key !== null) this.cache.set(i, { key, node: g });
+      }
+      if (c.kind === "path" && c.rigid) {
+        g.setAttribute("transform", this.rigidTransform(c.rigid.c, c.rigid.a));
+      }
+      this.svg.appendChild(g);
+    });
   }
 }
