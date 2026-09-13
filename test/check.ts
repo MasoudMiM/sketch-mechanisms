@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import { Vec, sub, norm, feasibleArc } from "../src/geometry";
 import {
-  FourBar, SliderCrank, GearPair, Cam, Pendulum, SpringMass,
+  FourBar, SliderCrank, GearPair, Cam, Pendulum, SpringMass, QuickReturn,
   classify, fourbarRange, createMechanism,
 } from "../src/mechanisms";
 
@@ -217,9 +217,52 @@ console.log("10. limited-rotation slider-crank");
   ok("unreachable track throws with guidance", /Rod must be at least/.test(msg), msg);
 }
 
-console.log("11. every mechanism reports notes and survives its own defaults");
+console.log("11. quick-return kinematics");
 {
-  for (const type of ["fourbar", "slidercrank", "gears", "cam", "pendulum", "spring"]) {
+  const qr = new QuickReturn({});
+  ok("quick-return constructs with defaults", true);
+  // crank rotates fully → crank end traces a circle
+  const [A0, B0, D0] = (qr as any).state(0);
+  const [A1, B1, D1] = (qr as any).state(Math.PI / 2);
+  ok("crank end distance = crank length @0", close(norm(A0), qr.crank, 1e-9), `${norm(A0)} vs ${qr.crank}`);
+  ok("crank end distance = crank length @π/2", close(norm(A1), qr.crank, 1e-9), `${norm(A1)} vs ${qr.crank}`);
+  // ram stays on guide (y = offset)
+  ok("ram y = offset @0", close(D0[1], qr.offset, 1e-9));
+  ok("ram y = offset @π/2", close(D1[1], qr.offset, 1e-9));
+  // lever end distance from C = lever length
+  ok("lever end B distance = lever @0", close(norm(sub(B0, qr.C)), qr.lever, 1e-9));
+  ok("lever end B distance = lever @π/2", close(norm(sub(B1, qr.C)), qr.lever, 1e-9));
+  // connecting rod length preserved
+  ok("connecting rod @0", close(norm(sub(B0, D0)), qr.rod, 1e-6), `${norm(sub(B0, D0))} vs ${qr.rod}`);
+  ok("connecting rod @π/2", close(norm(sub(B1, D1)), qr.rod, 1e-6), `${norm(sub(B1, D1))} vs ${qr.rod}`);
+  // trace point on lever at frac position
+  const [A0t, B0t, D0t, cp0] = (qr as any).state(0);
+  const ab0 = sub(B0t, qr.C); const L0 = norm(ab0) || 1;
+  const expectedCP = [qr.C[0] + (ab0[0] / L0) * qr.lever * qr.cpFrac, qr.C[1] + (ab0[1] / L0) * qr.lever * qr.cpFrac];
+  ok("trace point on lever", closeV(cp0, expectedCP, 1e-9));
+  // branch 2 places ram on opposite side
+  const qr2 = new QuickReturn({ branch: 2 });
+  const [D2] = (qr2 as any).state(0);
+  ok("branch 2 ram x differs from branch 1",
+    Math.abs(D2[0] - D0[0]) > 0.01, `${D2[0]} vs ${D0[0]}`);
+  // invalid params rejected
+  let msg = "";
+  try { new QuickReturn({ crank: -1 }); } catch (e) { msg = (e as Error).message; }
+  ok("negative crank rejected", /positive number/.test(msg), msg);
+  msg = "";
+  try { new QuickReturn({ lever: 0 }); } catch (e) { msg = (e as Error).message; }
+  ok("zero lever rejected", /positive number/.test(msg), msg);
+  // commands render and bounds are finite
+  let finite = [0, 0.33, 0.66, 0.99].every((ph) => {
+    const cmds = qr.commandsAt(ph);
+    return cmds.length > 0 && Object.values(qr.bounds()).flat().every((v: number) => Number.isFinite(v));
+  });
+  ok("commandsAt and bounds finite", finite);
+}
+
+console.log("12. every mechanism reports notes and survives its own defaults");
+{
+  for (const type of ["fourbar", "slidercrank", "gears", "cam", "pendulum", "spring", "quickreturn"]) {
     const m = createMechanism({ type });
     const finite = [0, 0.33, 0.66, 0.99].every((ph) =>
       m.commandsAt(ph).length > 0 && Object.values(m.bounds()).flat().every((v) => Number.isFinite(v)));

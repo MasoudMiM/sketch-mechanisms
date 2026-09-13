@@ -10,6 +10,7 @@ const DESCRIPTIONS: Record<string, string> = {
   cam: "cam and follower",
   pendulum: "pendulum",
   spring: "spring-mass system",
+  quickreturn: "Whitworth quick-return mechanism",
 };
 
 function num(v: unknown, d: number): number {
