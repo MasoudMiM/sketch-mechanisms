@@ -49,23 +49,23 @@ class MiniPlayer {
       this.renderer?.drawFrame(phase, this.frame++);
       this.lastDraw = now;
     }
-    this.raf = requestAnimationFrame(this.tick);
+    this.raf = window.requestAnimationFrame(this.tick);
   };
 
   toggle(): void {
     this.playing = !this.playing;
     if (this.playing) {
       this.startedAt = performance.now();
-      this.raf = requestAnimationFrame(this.tick);
+      this.raf = window.requestAnimationFrame(this.tick);
     } else {
-      cancelAnimationFrame(this.raf);
+      window.cancelAnimationFrame(this.raf);
     }
     this.onState(this.playing);
   }
 
   destroy(): void {
     this.playing = false;
-    cancelAnimationFrame(this.raf);
+    window.cancelAnimationFrame(this.raf);
   }
 }
 
@@ -121,7 +121,7 @@ export class InsertMechanismModal extends Modal {
 
     const side = layout.createDiv({ cls: "smech-side" });
     const previewWrap = side.createDiv({ cls: "smech-preview" });
-    const svg = document.createElementNS(SVGNS, "svg");
+    const svg = activeDocument.createElementNS(SVGNS, "svg");
     svg.setAttribute("width", "100%");
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Live preview of the mechanism");
@@ -158,7 +158,7 @@ export class InsertMechanismModal extends Modal {
   }
 
   onClose(): void {
-    clearTimeout(this.rebuildTimer);
+    window.clearTimeout(this.rebuildTimer);
     this.player?.destroy();
     this.player = null;
     this.contentEl.empty();
@@ -236,7 +236,6 @@ export class InsertMechanismModal extends Modal {
         st.addSlider((sl) => sl
           .setLimits(f.min, f.max, f.step)
           .setValue(Number(store[f.key]))
-          .setDynamicTooltip()
           .onChange((v) => { store[f.key] = f.integer ? Math.round(v) : v; changed(); }));
         break;
       }
@@ -273,7 +272,6 @@ export class InsertMechanismModal extends Modal {
           st.addSlider((sl) => sl
             .setLimits(sub.min, sub.max, sub.step)
             .setValue(cur[idx])
-            .setDynamicTooltip()
             .onChange((v) => { cur[idx] = v; changed(); }));
         }
         break;
