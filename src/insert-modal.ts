@@ -280,7 +280,7 @@ export class InsertMechanismModal extends Modal {
   }
 
   private onValuesChanged(): void {
-    clearTimeout(this.rebuildTimer);
+    window.clearTimeout(this.rebuildTimer);
     this.rebuildTimer = window.setTimeout(() => this.rebuildPreview(), 90);
   }
 
