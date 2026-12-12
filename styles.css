@@ -33,3 +33,129 @@
   outline-offset: 4px;
   border-radius: 4px;
 }
+
+/* ---- insert mechanism dialog ---- */
+.smech-modal {
+  width: min(940px, 94vw);
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+}
+.smech-layout {
+  display: flex;
+  gap: 24px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.smech-form {
+  flex: 1 1 46%;
+  overflow-y: auto;
+  min-width: 0;
+  padding-right: 4px;
+}
+.smech-side {
+  flex: 1 1 54%;
+  overflow-y: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.smech-section-title {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 12px 0 6px;
+}
+.smech-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.smech-tile {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 10px 12px;
+  cursor: pointer;
+  background: var(--background-primary);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.smech-tile:hover {
+  background: var(--background-modifier-hover);
+}
+.smech-tile:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+.smech-tile.is-selected {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent-hover);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+.smech-tile-name {
+  font-weight: var(--font-semibold);
+}
+.smech-tile-blurb {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.smech-details {
+  margin-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 4px;
+}
+.smech-details > summary {
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+  padding: 6px 0;
+  color: var(--text-normal);
+}
+.smech-sub .setting-item-name {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.smech-preview {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+}
+.smech-preview svg {
+  max-width: 100%;
+  height: auto;
+}
+.smech-preview-error {
+  display: none;
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+  white-space: pre-wrap;
+  border-left: 3px solid var(--text-error);
+  padding: 6px 10px;
+}
+.smech-preview-error.is-visible {
+  display: block;
+}
+.smech-preview-controls {
+  display: flex;
+  gap: 8px;
+}
+.smech-yaml summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.smech-yaml-code {
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+  padding: 10px 12px;
+  font-size: var(--font-ui-smaller);
+  overflow-x: auto;
+}
+

@@ -28,11 +28,32 @@ type: fourbar
 That's it — the block renders an animated four-bar linkage. Click any drawing
 to play/pause.
 
-### The six types and their options
+### Inserting a mechanism without writing YAML
+
+Run **Sketch Mechanisms: Insert mechanism** from the command palette (or click
+the cog icon in the left ribbon). A dialog lets you pick the mechanism, tune
+its parameters with live sliders, and watch an animated preview update as you
+drag — then it inserts a minimal code block at your cursor. Invalid geometry
+(e.g. link lengths that cannot assemble) is explained in the dialog instead of
+failing, and the "Code you are about to insert" panel shows exactly what will
+be written.
+
+| Pick a mechanism and tune it with live sliders; the preview animates instantly. | The panel shows the exact code you are about to insert. |
+|:---:|:---:|
+| ![Insert dialog](assets/insert-dialog-cam.png) | ![Insert dialog with YAML](assets/insert-dialog-fourbar.png) |
+
+Appearance and playback options (speed, shimmer, roughness, size, caption,
+accent colour…) sit under **Appearance & playback** and default to your global
+**Settings → Sketch Mechanisms** values — only what you change actually lands
+in the block, so a dialog-generated block looks just like a hand-written one.
+The dialog is keyboard-driven (arrows to choose a mechanism, Space/Enter to
+pick) and the preview honours your reduced-motion setting.
+
+### The seven types and their options
 
 All length options are in arbitrary units (only ratios matter). Every block
-also accepts `shimmer`, `speed`, `roughness`, `strokeWidth`, `autoplay`, and
-`caption` (see below).
+also accepts `shimmer`, `speed`, `roughness`, `strokeWidth`, `autoplay`,
+`trace`, `size`, `accent`, and `caption` (see below).
 
 **four-bar linkage**
 ```mechanism
@@ -100,6 +121,20 @@ k: 12              # spring constant
 amp: 0.8           # oscillation amplitude
 damping: 0         # damping ratio 0-0.99; >0 decays, then restarts each loop
 ```
+
+**quick-return** (Whitworth)
+```mechanism
+type: quickreturn
+ground: 4          # distance between the crank and lever pivots
+crank: 1           # driving crank
+lever: 3.5         # oscillating lever
+rod: 3             # rod from the lever tip to the ram
+offset: 0          # vertical offset of the ram track
+branch: 1          # 1 or -1: which side of the lever the rod attaches
+```
+
+The ram moves slowly on the cutting stroke and quickly back — the classic
+shaping-machine motion.
 
 ### Shared options
 

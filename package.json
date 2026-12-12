@@ -8,6 +8,7 @@
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc -noEmit -skipLibCheck",
     "lint": "eslint src/",
+    "shots": "esbuild test/dialog-shot.ts --bundle --format=iife --alias:obsidian=./test/obsidian-stub.ts --outfile=test/dist/dialog-shot.js && node test/shots.mjs",
     "test": "esbuild test/check.ts --bundle --platform=node --format=cjs --outfile=test/check.cjs && node test/check.cjs && esbuild test/rigid.ts --bundle --platform=node --format=cjs --external:jsdom --outfile=test/rigid.cjs && node test/rigid.cjs && esbuild test/shimmer.ts --bundle --platform=node --format=cjs --external:jsdom --outfile=test/shimmer.cjs && node test/shimmer.cjs",
     "reference": "python3 test/reference.py"
   },

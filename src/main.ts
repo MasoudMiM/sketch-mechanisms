@@ -1,7 +1,8 @@
-import { Plugin, parseYaml } from "obsidian";
+import { Editor, Notice, Plugin, parseYaml } from "obsidian";
 import { SketchMechSettings, DEFAULT_SETTINGS, SketchMechSettingTab } from "./settings";
 import { createMechanism, MechSpec } from "./mechanisms";
 import { MechanismRenderChild, PlaybackOpts } from "./animator";
+import { InsertMechanismModal } from "./insert-modal";
 
 const DESCRIPTIONS: Record<string, string> = {
   fourbar: "four-bar linkage",
@@ -24,6 +25,19 @@ export default class SketchMechPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
     this.addSettingTab(new SketchMechSettingTab(this.app, this));
+
+    this.addCommand({
+      id: "insert-mechanism",
+      name: "Insert mechanism",
+      editorCallback: (editor: Editor) => {
+        new InsertMechanismModal(this.app, this, editor).open();
+      },
+    });
+    this.addRibbonIcon("cog", "Insert mechanism", () => {
+      const editor = this.app.workspace.activeEditor?.editor;
+      if (!editor) { new Notice("Open a note to insert a mechanism into."); return; }
+      new InsertMechanismModal(this.app, this, editor).open();
+    });
 
     this.registerMarkdownCodeBlockProcessor("mechanism", (source, el, ctx) => {
       try {

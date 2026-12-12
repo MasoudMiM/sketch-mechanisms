@@ -1,0 +1,144 @@
+/* Harness-only subset of Obsidian core styling (light theme) so the dialog
+   screenshots look like the plugin inside Obsidian. Used by test/dialog-shot. */
+:root {
+  --font-ui-smaller: 12px;
+  --font-ui-small: 13px;
+  --font-ui-medium: 15px;
+  --font-ui-large: 20px;
+  --font-semibold: 600;
+  --text-normal: #1f2227;
+  --text-muted: #5f6670;
+  --text-faint: #9aa0a6;
+  --text-error: #d64545;
+  --text-on-accent: #ffffff;
+  --background-primary: #ffffff;
+  --background-secondary: #f5f6f7;
+  --background-modifier-hover: #edeff2;
+  --background-modifier-border: #dedfe3;
+  --interactive-accent: #7c5cff;
+  --interactive-accent-hover: #6b4fe6;
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --radius-l: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: -apple-system, "Segoe UI", "Inter", Roboto, "Noto Sans", sans-serif;
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+  background: #e6e7ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal {
+  background: var(--background-primary);
+  border-radius: var(--radius-l);
+  box-shadow: 0 18px 48px rgba(15, 17, 21, 0.28);
+  padding: 24px 28px;
+}
+.modal-title {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  margin-bottom: 14px;
+}
+.setting-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 0;
+}
+.setting-item + .setting-item {
+  border-top: 1px solid var(--background-modifier-border);
+}
+.setting-item-info { flex: 1 1 auto; min-width: 0; }
+.setting-item-name { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); }
+.setting-item-description {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+  max-width: 46ch;
+}
+.setting-item-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+input[type="range"] { width: 150px; accent-color: var(--interactive-accent); }
+.slider-number {
+  width: 58px;
+  text-align: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 5px 6px;
+  font-size: var(--font-ui-small);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+}
+.checkbox-container {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+}
+.checkbox-container input { opacity: 0; width: 0; height: 0; }
+.checkbox-container::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #c6c9ce;
+  border-radius: 999px;
+  transition: background 0.15s ease;
+}
+.checkbox-container::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border-radius: 999px;
+  transition: transform 0.15s ease;
+  z-index: 1;
+}
+.checkbox-container:has(input:checked)::after { background: var(--interactive-accent); }
+.checkbox-container:has(input:checked)::before { transform: translateX(18px); }
+.dropdown, input[type="text"] {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  padding: 6px 8px;
+  font-size: var(--font-ui-small);
+  min-width: 150px;
+}
+details summary { cursor: pointer; }
+.modal-button-container {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.mod-btn {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border-radius: var(--radius-s);
+  padding: 7px 18px;
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+.mod-btn:hover { background: var(--background-modifier-hover); }
+.mod-btn.mod-cta {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: var(--font-semibold);
+}
+.mod-btn.mod-cta:disabled { opacity: 0.55; cursor: not-allowed; }
