@@ -1,4 +1,4 @@
-// The six mechanisms (pure logic, no DOM — unit-testable in node).
+// The seven mechanisms (pure logic, no DOM — unit-testable in node).
 import {
   Vec, add, sub, scale, norm, rotate, circleCircle,
   AngleRange, phaseToAngle, feasibleArc,
@@ -22,6 +22,8 @@ export interface MechSpec {
   length?: number; g?: number; bob?: number; theta0?: number;
   // pendulum / spring
   damping?: number;
+  // quick-return
+  lever?: number;
   // spring
   m?: number; k?: number; amp?: number; rest?: number; mass_size?: number;
   // display / playback (read by the plugin, ignored by mechanisms)
@@ -441,9 +443,62 @@ export class SpringMass extends Base {
   }
 }
 
+// --- 7. Whitworth quick-return -------------------------------------------------
+
+/** Whitworth quick-return mechanism. A driving crank rotates fully, an oscillating
+ *  lever rocks, and the ram translates with a slow cutting stroke and a fast return. */
+export class QuickReturn extends Base {
+  O: Vec = [0, 0]; C: Vec; crank: number; lever: number; rod: number; offset: number;
+  branch: number; cpFrac: number;
+  constructor(o: MechSpec = {}) {
+    super();
+    const ground = o.ground ?? 4;
+    this.crank = o.crank ?? 1;
+    this.lever = o.lever ?? 3.5;
+    this.rod = o.rod ?? 3;
+    this.offset = o.offset ?? 0;
+    this.branch = o.branch ?? 1;
+    this.cpFrac = (o.coupler_point ?? [0.5, 0])[0];
+    this.C = [ground, 0];
+    for (const [name, v] of [["crank", this.crank], ["lever", this.lever], ["rod", this.rod]] as [string, number][]) {
+      if (!(v > 0) || !Number.isFinite(v)) {
+        throw new Error(`quick-return: "${name}" must be a positive number (got ${v})`);
+      }
+    }
+  }
+  private state(th: number): [Vec, Vec, Vec, Vec] {
+    const A: Vec = [this.crank * Math.cos(th), this.crank * Math.sin(th)];
+    const phi = Math.atan2(A[1] - this.C[1], A[0] - this.C[0]);
+    const B: Vec = [this.C[0] + this.lever * Math.cos(phi), this.C[1] + this.lever * Math.sin(phi)];
+    const dy = B[1] - this.offset;
+    const disc = this.rod * this.rod - dy * dy;
+    const dx = Math.sqrt(Math.max(disc, 0));
+    const D: Vec = [this.branch === 1 ? B[0] + dx : B[0] - dx, this.offset];
+    const cp: Vec = [this.C[0] + this.lever * this.cpFrac * Math.cos(phi),
+                     this.C[1] + this.lever * this.cpFrac * Math.sin(phi)];
+    return [A, B, D, cp];
+  }
+  commandsAt(phase: number): DrawCmd[] {
+    const th = phase * TAU;
+    const [A, B, D, cp] = this.state(th);
+    const gx = D[0];
+    return [
+      link(this.O, A, "blue"),
+      pin(A), ground(this.O),
+      link(this.C, B, "green"),
+      ground(this.C),
+      link(B, D),
+      block(D, 0.9, 0.7, "ink"),
+      guide([gx - 1.5, this.offset], [gx + 1.5, this.offset]),
+      dot(cp),
+    ];
+  }
+  tracePoint(phase: number): Vec { return this.state(phase * TAU)[3]; }
+}
+
 export const REGISTRY: Record<string, new (o: MechSpec) => Mechanism> = {
   fourbar: FourBar, slidercrank: SliderCrank, gears: GearPair,
-  cam: Cam, pendulum: Pendulum, spring: SpringMass,
+  cam: Cam, pendulum: Pendulum, spring: SpringMass, quickreturn: QuickReturn,
 };
 
 export function createMechanism(spec: MechSpec): Mechanism {

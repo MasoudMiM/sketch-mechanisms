@@ -3,4 +3,6 @@ main.js
 test/*.cjs
 test/svg/
 *.png
+!assets/insert-dialog-*.png
 test/vis/
+test/dist/
